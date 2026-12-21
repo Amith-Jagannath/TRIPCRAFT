@@ -15,6 +15,12 @@ def itinerary_node(state: AgentState) -> AgentState:
     req = state.request
     plan = state.plan
 
+    # On a budget replan only the hotel changed, so keep the day plan that
+    # was already made instead of spending another LLM call on it.
+    if state.iteration > 0 and any(d.activities for d in plan.days):
+        plan.trace.append("[ItineraryAgent] Kept the existing day-by-day plan (only the hotel changed).")
+        return state
+
     weather_summary = "\n".join(
         f"Day {d.day_number} ({d.date}): {d.weather.condition}, {d.weather.temp_min_c}-{d.weather.temp_max_c}C"
         if d.weather else f"Day {d.day_number} ({d.date}): weather unknown"

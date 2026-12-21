@@ -37,19 +37,29 @@ def flight_worker_node(state: AgentState) -> AgentState:
 def hotel_worker_node(state: AgentState) -> AgentState:
     req = state.request
     try:
-        candidates = booking_com.search_hotels(
-            destination_city=req.destination_city,
-            checkin=req.start_date,
-            checkout=req.end_date,
-            adults=req.travelers,
-        )
-        state.hotel_candidates = candidates
-        # Prefer highest-rated hotel under a reasonable per-night cap rather
-        # than just cheapest - pure lowest-price hotels are often unusable.
+        # On a budget replan, reuse the hotels already fetched: the search
+        # would return the same list and each call uses RapidAPI quota.
+        if state.iteration > 0 and state.hotel_candidates:
+            candidates = state.hotel_candidates
+        else:
+            candidates = booking_com.search_hotels(
+                destination_city=req.destination_city,
+                checkin=req.start_date,
+                checkout=req.end_date,
+                adults=req.travelers,
+            )
+            state.hotel_candidates = candidates
+        # Prefer highest-rated hotel under a per-night cap rather than just
+        # cheapest - pure lowest-price hotels are often unusable. Each budget
+        # replan lowers the cap (40% of budget, then 28%, 20%...), and if
+        # nothing fits it falls back to the cheapest hotel.
         nights = max((req.end_date - req.start_date).days, 1)
-        affordable = [h for h in candidates if h.price_per_night_inr * nights <= req.budget_inr * 0.4]
-        pool = affordable or candidates
-        best = max(pool, key=lambda h: (h.rating or 0)) if pool else None
+        cap = req.budget_inr * 0.4 * (0.7 ** state.iteration)
+        affordable = [h for h in candidates if h.price_per_night_inr * nights <= cap]
+        if affordable:
+            best = max(affordable, key=lambda h: (h.rating or 0))
+        else:
+            best = min(candidates, key=lambda h: h.price_per_night_inr) if candidates else None
         if best:
             state.plan.selected_hotel = best
             state.plan.trace.append(
