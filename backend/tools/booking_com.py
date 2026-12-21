@@ -15,8 +15,15 @@ from datetime import date
 
 from backend.models import FlightOption, HotelOption
 
-RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY", "")
-RAPIDAPI_HOST = os.getenv("RAPIDAPI_HOST", "sky-scrapper.p.rapidapi.com")
+def _clean_env(name: str, default: str = "") -> str:
+    """Read an env var and drop whitespace, newlines and wrapping quotes,
+    which are easy to paste into a dashboard by accident and make RapidAPI
+    reject an otherwise valid key."""
+    return os.getenv(name, default).strip().strip('"').strip("'").strip()
+
+
+RAPIDAPI_KEY = _clean_env("RAPIDAPI_KEY")
+RAPIDAPI_HOST = _clean_env("RAPIDAPI_HOST", "sky-scrapper.p.rapidapi.com") or "sky-scrapper.p.rapidapi.com"
 BASE_HOST_URL = f"https://{RAPIDAPI_HOST}"
 
 _HEADERS = {
@@ -40,7 +47,7 @@ def _get(path: str, params: Dict[str, Any], version: str = "v1") -> Dict[str, An
     url = f"{BASE_HOST_URL}/api/{version}{path}"
     resp = requests.get(url, headers=_HEADERS, params=params, timeout=20)
     if resp.status_code != 200:
-        raise BookingAPIError(f"{path} (v{version}) failed [{resp.status_code}]: {resp.text[:300]}")
+        raise BookingAPIError(f"{path} ({version}) failed [{resp.status_code}]: {resp.text[:300]}")
     return resp.json()
 
 
@@ -241,3 +248,31 @@ def search_hotels(
         except (KeyError, TypeError):
             continue
     return options
+
+
+def rapidapi_diagnostics(probe: bool = False) -> Dict[str, Any]:
+    """Safe summary of the RapidAPI settings this server is using. Never
+    returns the key itself. With probe=True it makes ONE searchAirport call
+    (uses one request of the RapidAPI quota) and reports its status."""
+    raw = os.getenv("RAPIDAPI_KEY", "")
+    info: Dict[str, Any] = {
+        "key_set": bool(RAPIDAPI_KEY),
+        "key_length": len(RAPIDAPI_KEY),
+        "key_last4": RAPIDAPI_KEY[-4:] if len(RAPIDAPI_KEY) >= 8 else None,
+        "raw_value_had_extra_chars": raw != RAPIDAPI_KEY,
+        "host": RAPIDAPI_HOST,
+    }
+    if probe and RAPIDAPI_KEY:
+        try:
+            r = requests.get(
+                f"{BASE_HOST_URL}/api/v1/flights/searchAirport",
+                headers=_HEADERS,
+                params={"query": "Tokyo", "locale": "en-US"},
+                timeout=20,
+            )
+            info["probe_status"] = r.status_code
+            info["probe_message"] = r.text[:200] if r.status_code != 200 else "ok"
+        except requests.RequestException as e:
+            info["probe_status"] = None
+            info["probe_message"] = str(e)[:200]
+    return info

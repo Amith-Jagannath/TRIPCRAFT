@@ -46,6 +46,14 @@ def get_memory(user_id: str):
     return {"preferences": memory.list_all_preferences(user_id)}
 
 
+@app.get("/debug/rapidapi")
+def debug_rapidapi(probe: bool = False):
+    """Shows which RapidAPI key/host the server loaded (key masked).
+    Add ?probe=true to make one test call (uses one RapidAPI request)."""
+    from backend.tools import booking_com
+    return booking_com.rapidapi_diagnostics(probe=probe)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
