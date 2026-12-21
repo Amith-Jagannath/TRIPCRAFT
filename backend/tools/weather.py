@@ -36,9 +36,14 @@ def get_forecast(city: str, start_date: date, end_date: date) -> List[WeatherDay
     further out, this returns an empty list rather than guessing — the agent
     should treat missing weather as 'unknown' and not block planning on it.
     """
-    days_out = (start_date - date.today()).days
-    if days_out > 16:
+    # The free forecast covers today plus 15 more days, and Open-Meteo
+    # rejects the whole request (400) if any requested date is past that.
+    # So skip trips that start beyond it, and cut the end date for trips
+    # that only run past it.
+    last_forecast_day = date.today() + timedelta(days=15)
+    if start_date > last_forecast_day:
         return []
+    end_date = min(end_date, last_forecast_day)
 
     coords = _geocode(city)
     if not coords:

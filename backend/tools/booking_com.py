@@ -9,6 +9,7 @@ playground before trusting a path/param here.
 """
 from __future__ import annotations
 import os
+import time
 import requests
 from typing import List, Dict, Any, Optional
 from datetime import date
@@ -138,12 +139,43 @@ def search_flights(
         params["returnDate"] = return_date.isoformat()
 
     data = _get("/flights/searchFlights", params, version="v2")  # confirmed: Version 2, not the deprecated v1
+
+    # The flight search often answers before it has finished: context.status
+    # is "incomplete", itineraries is empty, and a sessionId is given. The
+    # rest of the results must then be fetched from searchIncomplete with
+    # that sessionId. Poll a few times only, since each poll uses quota.
+    def _status(d: Dict[str, Any]) -> str:
+        return str((d.get("data") or {}).get("context", {}).get("status", "unknown"))
+
+    polls = 0
+    while (
+        not (data.get("data") or {}).get("itineraries")
+        and _status(data) == "incomplete"
+        and polls < 3
+    ):
+        session_id = (data.get("data") or {}).get("context", {}).get("sessionId")
+        if not session_id:
+            break
+        time.sleep(2)
+        polls += 1
+        data = _get(
+            "/flights/searchIncomplete",
+            {"sessionId": session_id, "currency": "USD", "market": "en-US", "countryCode": "US"},
+            version="v2",
+        )
     # Confirmed real shape (2026-07 sample from RapidAPI docs):
     # data.itineraries[i] = { id, token, price: {raw, formatted}, legs: [...] }
     # legs[i] = { origin, destination, departure, arrival, durationInMinutes,
     #             stopCount, carriers: {marketing: [{name, alternateId}]},
     #             segments: [{flightNumber, marketingCarrier: {...}}] }
-    itineraries = data.get("data", {}).get("itineraries", [])
+    itineraries = (data.get("data") or {}).get("itineraries", []) or []
+    if not itineraries:
+        # Surface why it was empty in the agent trace instead of a silent
+        # "no flights", so a provider-side issue is visible in the UI.
+        raise BookingAPIError(
+            f"Flight search returned no itineraries (search status: {_status(data)}, "
+            f"extra polls: {polls}). Try again in a minute or with other dates."
+        )
 
     options: List[FlightOption] = []
     for offer in itineraries[:10]:
