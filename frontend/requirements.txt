@@ -1,0 +1,4 @@
+# The Streamlit app only needs these two. Streamlit Community Cloud reads this
+# file (next to app.py) instead of the backend's heavy root requirements.txt.
+streamlit>=1.40
+requests>=2.32

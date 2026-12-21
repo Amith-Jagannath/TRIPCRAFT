@@ -10,7 +10,16 @@ import streamlit as st
 import requests
 from datetime import date, timedelta
 
-API_URL= os.getenv("API_URL", "http://localhost:8000")
+def _backend_url() -> str:
+    # Streamlit Cloud: set API_URL in the app's Secrets. Locally: env var or default.
+    try:
+        url = st.secrets.get("API_URL")
+    except Exception:
+        url = None
+    return (url or os.getenv("API_URL") or "http://localhost:8000").rstrip("/")
+
+
+API_URL = _backend_url()
 
 st.set_page_config(page_title="TripCraft", page_icon="🧳", layout="wide")
 st.title("🧳 TripCraft — Autonomous Travel Planning Agent")
@@ -38,8 +47,10 @@ with st.sidebar:
     plan_button = st.button("Plan my trip", type="primary", use_container_width=True)
 
 if plan_button:
-    with st.spinner("Agents are planning your trip — this can take 20-40s..."):
+    with st.spinner("Waking the backend and planning your trip. The first run after a quiet spell can take up to 2-3 minutes..."):
         try:
+            # Render's free plan sleeps after inactivity; wake it before the long call.
+            requests.get(f"{API_URL}/health", timeout=90)
             resp = requests.post(f"{API_URL}/plan", json={
                 "origin_city": origin,
                 "destination_city": destination,
@@ -49,11 +60,11 @@ if plan_button:
                 "travelers": travelers,
                 "preferences": preferences,
                 "user_id": user_id,
-            }, timeout=120)
+            }, timeout=180)
             resp.raise_for_status()
             st.session_state.plan = resp.json()
         except requests.exceptions.RequestException as e:
-            st.error(f"Couldn't reach the planning backend: {e}\n\nIs `uvicorn backend.main:app` running?")
+            st.error(f"Couldn't reach the planning backend at {API_URL}: {e}")
 
 plan = st.session_state.plan
 

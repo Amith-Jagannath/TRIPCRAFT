@@ -13,7 +13,14 @@ def _call_gemini(prompt: str, max_tokens: int = 500) -> str:
     import google.generativeai as genai
     genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
     model = genai.GenerativeModel("gemini-3.5-flash")
-    resp = model.generate_content(prompt, generation_config={"max_output_tokens": max_tokens})
+    # Cap each call at 30s with no automatic retries. The SDK default is a
+    # 600s timeout plus up to 600s of retries on 503s, which can hold one
+    # /plan request open for many minutes and makes the Streamlit app time out.
+    resp = model.generate_content(
+        prompt,
+        generation_config={"max_output_tokens": max_tokens},
+        request_options={"timeout": 30, "retry": None},
+    )
     return resp.text.strip()
 
 
