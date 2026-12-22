@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Optional
 from datetime import date
 
 from backend.models import FlightOption, HotelOption
+from backend.tools import usage
 
 def _clean_env(name: str, default: str = "") -> str:
     """Read an env var and drop whitespace, newlines and wrapping quotes,
@@ -46,10 +47,30 @@ def _get(path: str, params: Dict[str, Any], version: str = "v1") -> Dict[str, An
     if not RAPIDAPI_KEY:
         raise BookingAPIError("RAPIDAPI_KEY not set. Fill in your .env file.")
     url = f"{BASE_HOST_URL}/api/{version}{path}"
-    resp = requests.get(url, headers=_HEADERS, params=params, timeout=20)
+    endpoint = path.rsplit("/", 1)[-1]
+    start = usage.timer()
+    try:
+        resp = requests.get(url, headers=_HEADERS, params=params, timeout=20)
+    except requests.RequestException as e:
+        usage.record("rapidapi", endpoint, "error", usage.elapsed_ms(start), detail=f"{type(e).__name__}: {e}")
+        raise BookingAPIError(f"{path} ({version}) request failed: {e}") from e
+    _save_quota_headers(resp)
     if resp.status_code != 200:
+        usage.record("rapidapi", endpoint, "error", usage.elapsed_ms(start),
+                     detail=f"HTTP {resp.status_code}: {resp.text[:150]}")
         raise BookingAPIError(f"{path} ({version}) failed [{resp.status_code}]: {resp.text[:300]}")
+    usage.record("rapidapi", endpoint, "ok", usage.elapsed_ms(start))
     return resp.json()
+
+
+def _save_quota_headers(resp: requests.Response) -> None:
+    """RapidAPI adds X-RateLimit-* headers (plan limit, requests left, seconds
+    until reset) to each answer. Keep the latest so the dashboard can show
+    how much of the monthly quota is left, even after a restart wipes the
+    local usage log."""
+    quota = {k.lower(): v for k, v in resp.headers.items() if k.lower().startswith("x-ratelimit")}
+    if quota:
+        usage.set_meta("rapidapi_quota", quota)
 
 
 # ---------- Location resolution ----------
@@ -83,10 +104,18 @@ def search_airport(query: str) -> List[Dict[str, Any]]:
 
 
 def resolve_flight_location(city_or_airport: str) -> Optional[FlightLocation]:
+    # Airport IDs never change, so check the cache before spending a
+    # RapidAPI request (see backend/tools/usage.py).
+    cached = usage.get_location("airport", city_or_airport)
+    if cached and cached.get("sky_id") and cached.get("entity_id"):
+        return FlightLocation(sky_id=cached["sky_id"], entity_id=cached["entity_id"])
     results = search_airport(city_or_airport)
     for entry in results:
         params = entry.get("navigation", {}).get("relevantFlightParams")
         if params and params.get("skyId") and params.get("entityId"):
+            label = (entry.get("presentation") or {}).get("suggestionTitle") or params.get("localizedName")
+            usage.put_location("airport", city_or_airport, entity_id=str(params["entityId"]),
+                               sky_id=str(params["skyId"]), label=label)
             return FlightLocation(sky_id=params["skyId"], entity_id=params["entityId"])
     return None
 
@@ -96,10 +125,15 @@ def resolve_hotel_location(city: str) -> Optional[HotelLocation]:
     a flat list where each entry has entityId + entityType ('city', 'airport',
     'hotel', 'Train Station', etc). We want the first 'city' match - picking
     a 'hotel' or 'airport' entityId here would search the wrong scope."""
+    cached = usage.get_location("hotel_city", city)
+    if cached and cached.get("entity_id"):
+        return HotelLocation(entity_id=cached["entity_id"])
     data = _get("/hotels/searchDestinationOrHotel", {"query": city})
     results = data.get("data", [])
     for entry in results:
         if entry.get("entityType", "").lower() == "city":
+            usage.put_location("hotel_city", city, entity_id=str(entry["entityId"]),
+                               label=entry.get("entityName") or entry.get("hierarchy"))
             return HotelLocation(entity_id=entry["entityId"])
     return None
 
@@ -302,6 +336,9 @@ def rapidapi_diagnostics(probe: bool = False) -> Dict[str, Any]:
                 params={"query": "Tokyo", "locale": "en-US"},
                 timeout=20,
             )
+            _save_quota_headers(r)
+            usage.record("rapidapi", "searchAirport", "ok" if r.status_code == 200 else "error",
+                         detail="diagnostic probe" if r.status_code == 200 else f"probe HTTP {r.status_code}")
             info["probe_status"] = r.status_code
             info["probe_message"] = r.text[:200] if r.status_code != 200 else "ok"
         except requests.RequestException as e:

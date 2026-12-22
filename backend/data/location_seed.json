@@ -1,0 +1,5 @@
+{
+  "_about": "Skyscanner IDs for places already looked up once through RapidAPI. Checked before any RapidAPI lookup, so these cost no quota. Add new ones from GET /analytics/locations; never type IDs by hand.",
+  "airport": {},
+  "hotel_city": {}
+}

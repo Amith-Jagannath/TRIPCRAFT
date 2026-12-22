@@ -8,3 +8,6 @@ chromadb==0.5.5
 google-generativeai==0.8.2
 anthropic==0.34.2
 cohere==5.9.4
+# Only used when DATABASE_URL points to Postgres (keeps usage history and
+# the airport cache across Render restarts). Harmless otherwise.
+psycopg2-binary==2.9.10

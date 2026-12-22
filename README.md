@@ -58,6 +58,31 @@ streamlit run frontend/app.py
 
 Then open the Streamlit URL it prints (usually http://localhost:8501).
 
+## API usage, caching and the usage dashboard
+
+RapidAPI's free plan for the Air Scraper API allows about 100 requests a month, so
+TripCraft avoids repeat lookups:
+
+- **Airport and hotel-city IDs are cached.** Skyscanner's skyId/entityId for a place
+  never change, so each place name is looked up once. Lookups check
+  `backend/data/location_seed.json` (committed, survives redeploys), then the usage
+  database, and only then RapidAPI. A first trip on a new route makes about 5
+  requests (2 airport lookups, flight search plus any follow-up polls, hotel city
+  lookup, hotel search); a repeat route makes 2 plus any flight follow-up polls.
+- **New places can be made permanent:** open `/analytics/locations`, paste the new
+  entries into `location_seed.json` and commit. Never type IDs by hand.
+
+The backend serves a usage dashboard at **`/dashboard`** (JSON at
+`/analytics/summary`): RapidAPI calls per day and per endpoint, requests left on the
+RapidAPI plan (from RapidAPI's own response headers), calls per trip, cache hits and
+misses, and Gemini calls, failures and tokens per model.
+
+| Setting | Effect |
+|---|---|
+| `DATABASE_URL` | Optional Postgres URL (e.g. a free Neon or Render database). Keeps usage history and learned places across restarts. Without it a local SQLite file is used, which Render's free plan wipes on restart, sleep or redeploy. |
+| `ANALYTICS_TOKEN` | Optional. When set, the dashboard and analytics endpoints need `?token=<value>`. |
+| `USAGE_DB_PATH` | SQLite file path when no `DATABASE_URL` (default `./data/tripcraft_usage.db`). |
+
 ## Known rough edges (be upfront about these in interviews - it shows maturity)
 
 - **RapidAPI response shapes drift.** The Booking.com listing on RapidAPI has

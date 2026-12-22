@@ -26,11 +26,25 @@ GEMINI_MODELS = [
 _RETRYABLE = ("429", "503", "504", "404", "quota", "high demand", "deadline", "not found")
 
 
+def _error_kind(msg: str) -> str:
+    low = msg.lower()
+    for code in ("429", "503", "504", "404", "400", "403", "500"):
+        if code in msg:
+            return code
+    if "quota" in low:
+        return "429"
+    if "deadline" in low or "timed out" in low or "timeout" in low:
+        return "timeout"
+    return "error"
+
+
 def _call_gemini(prompt: str, max_tokens: int = 500) -> str:
     import google.generativeai as genai
+    from backend.tools import usage
     genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
     errors = []
     for name in GEMINI_MODELS:
+        start = usage.timer()
         try:
             model = genai.GenerativeModel(name)
             # Cap each call at 30s with no automatic retries. The SDK default
@@ -41,9 +55,18 @@ def _call_gemini(prompt: str, max_tokens: int = 500) -> str:
                 generation_config={"max_output_tokens": max_tokens},
                 request_options={"timeout": 30, "retry": None},
             )
-            return resp.text.strip()
+            text = resp.text.strip()
+            tokens = None
+            try:
+                tokens = int(resp.usage_metadata.total_token_count)
+            except Exception:  # noqa: BLE001 - usage data is optional
+                pass
+            usage.record("gemini", name, "ok", usage.elapsed_ms(start), tokens=tokens)
+            return text
         except Exception as e:  # noqa: BLE001 - we classify by message below
             msg = str(e)
+            usage.record("gemini", name, "error", usage.elapsed_ms(start),
+                         detail=f"{_error_kind(msg)}: {msg.splitlines()[0][:150] if msg else type(e).__name__}")
             errors.append(f"{name}: {msg.splitlines()[0][:160]}")
             if not any(k in msg.lower() for k in _RETRYABLE):
                 break
@@ -91,16 +114,20 @@ def _call_cohere(prompt: str, max_tokens: int = 500) -> str:
 
 
 def call_llm(prompt: str, max_tokens: int = 500) -> str:
+    from backend.tools import usage
     try:
         if LLM_PROVIDER == "gemini":
-            return _call_gemini(prompt, max_tokens)
+            text = _call_gemini(prompt, max_tokens)
         elif LLM_PROVIDER == "claude":
-            return _call_claude(prompt, max_tokens)
+            text = _call_claude(prompt, max_tokens)
         elif LLM_PROVIDER == "cohere":
-            return _call_cohere(prompt, max_tokens)
+            text = _call_cohere(prompt, max_tokens)
         else:
             raise ValueError(f"Unknown LLM_PROVIDER: {LLM_PROVIDER}")
+        usage.record("llm_step", LLM_PROVIDER, "ok")
+        return text
     except Exception as e:
+        usage.record("llm_step", LLM_PROVIDER, "failed", detail=str(e)[:200])
         # Never let a flaky LLM call crash the whole agent graph - degrade
         # gracefully with a visible placeholder instead.
         return f"[LLM call failed: {e}]"
