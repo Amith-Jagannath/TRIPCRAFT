@@ -8,8 +8,10 @@ from dotenv import load_dotenv
 load_dotenv()  # must run before any tool/agent module reads os.getenv at import time
 
 import os
+import secrets
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
@@ -60,7 +62,21 @@ def get_memory(user_id: str):
     return {"preferences": memory.list_all_preferences(user_id)}
 
 
-@app.get("/debug/rapidapi")
+_basic = HTTPBasic(auto_error=False, realm="TripCraft admin")
+
+
+def require_admin(creds: HTTPBasicCredentials | None = Depends(_basic)) -> None:
+    """Owner-only pages. The browser shows a sign-in prompt; any user name
+    works and the password is the ADMIN_PASSWORD set on the server. If
+    ADMIN_PASSWORD isn't set, these pages stay closed for everyone."""
+    expected = os.getenv("ADMIN_PASSWORD", "").strip()
+    if not expected:
+        raise HTTPException(503, "This page is turned off. Set ADMIN_PASSWORD on the server to use it.")
+    if creds is None or not secrets.compare_digest(creds.password.encode(), expected.encode()):
+        raise HTTPException(401, "Password required.", headers={"WWW-Authenticate": 'Basic realm="TripCraft admin"'})
+
+
+@app.get("/debug/rapidapi", dependencies=[Depends(require_admin)])
 def debug_rapidapi(probe: bool = False):
     """Shows which RapidAPI key/host the server loaded (key masked).
     Add ?probe=true to make one test call (uses one RapidAPI request)."""
@@ -68,7 +84,7 @@ def debug_rapidapi(probe: bool = False):
     return booking_com.rapidapi_diagnostics(probe=probe)
 
 
-@app.get("/debug/llm")
+@app.get("/debug/llm", dependencies=[Depends(require_admin)])
 def debug_llm(probe: bool = False):
     """Shows which LLM models the server will try (key masked).
     Add ?probe=true to send one tiny prompt (uses one Gemini request)."""
@@ -76,34 +92,24 @@ def debug_llm(probe: bool = False):
     return llm.gemini_diagnostics(probe=probe)
 
 
-def _check_token(token: str | None) -> None:
-    """If ANALYTICS_TOKEN is set, the dashboard and its data need ?token=..."""
-    expected = os.getenv("ANALYTICS_TOKEN", "").strip()
-    if expected and token != expected:
-        raise HTTPException(401, "Add ?token=<ANALYTICS_TOKEN> to the address.")
-
-
-@app.get("/dashboard", response_class=HTMLResponse)
-def dashboard(days: int = Query(30, ge=1, le=180), token: str | None = None):
-    """Usage dashboard: RapidAPI calls, cache hits, Gemini calls per model."""
-    _check_token(token)
+@app.get("/dashboard", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+def dashboard(days: int = Query(30, ge=1, le=180)):
+    """Owner-only usage dashboard: RapidAPI calls, cache hits, Gemini calls per model."""
     from backend.dashboard import render_dashboard
-    return HTMLResponse(render_dashboard(usage.summary(days), token=token))
+    return HTMLResponse(render_dashboard(usage.summary(days)))
 
 
-@app.get("/analytics/summary")
-def analytics_summary(days: int = Query(30, ge=1, le=180), token: str | None = None):
+@app.get("/analytics/summary", dependencies=[Depends(require_admin)])
+def analytics_summary(days: int = Query(30, ge=1, le=180)):
     """The dashboard's numbers as JSON."""
-    _check_token(token)
     return usage.summary(days)
 
 
-@app.get("/analytics/locations")
-def analytics_locations(token: str | None = None):
+@app.get("/analytics/locations", dependencies=[Depends(require_admin)])
+def analytics_locations():
     """Every cached airport / hotel city, in the same shape as
     backend/data/location_seed.json, so new ones can be pasted into it and
     committed (then they survive redeploys without a database)."""
-    _check_token(token)
     return usage.export_locations()
 
 

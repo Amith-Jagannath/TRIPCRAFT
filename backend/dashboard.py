@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from html import escape
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote
 
 # Fixed colour per RapidAPI endpoint (never reassigned by rank), in the order
 # a trip calls them. Light / dark steps of a colour-blind-checked palette.
@@ -92,7 +91,7 @@ def _stacked_bars(daily: List[Dict[str, Any]], series: List[Tuple[str, str, str,
     return f'<div class="legend">{legend or "No calls yet in this period."}</div>' + "".join(parts) + table
 
 
-def render_dashboard(s: Dict[str, Any], token: Optional[str] = None) -> str:
+def render_dashboard(s: Dict[str, Any]) -> str:
     t = s["totals"]
     known = {k for k, *_ in ENDPOINTS}
     daily = []
@@ -178,7 +177,7 @@ def render_dashboard(s: Dict[str, Any], token: Optional[str] = None) -> str:
     gem_css = (
         ".s-ok{fill:var(--c-ok);background:var(--c-ok)}.s-error{fill:var(--c-error);background:var(--c-error)}"
     )
-    tok = f"&token={quote(token)}" if token else ""
+    tok = ""
     range_links = " · ".join(
         f'<a href="?days={d}{tok}"{" class=on" if d == s["days"] else ""}>{d} days</a>' for d in (7, 30, 90)
     )
@@ -231,7 +230,7 @@ details{{margin-top:8px}} summary{{cursor:pointer;color:var(--muted);font-size:1
 <div><h2>Place lookup cache</h2><div class="panel"><table>
 <tr><th>Lookup</th><th>Hits</th><th>Misses</th><th>Hit rate</th></tr>{cache_rows}</table>
 <div class="muted small" style="margin-top:8px">Saved places: {escape(saved or "none")}.
-Each hit saves one RapidAPI request. <a href="/analytics/locations{"?token=" + quote(token) if token else ""}">Export</a></div></div></div>
+Each hit saves one RapidAPI request. <a href="/analytics/locations">Export</a></div></div></div>
 </div>
 
 <h2>Gemini calls per day</h2>

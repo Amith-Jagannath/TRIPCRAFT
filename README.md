@@ -72,7 +72,7 @@ TripCraft avoids repeat lookups:
 - **New places can be made permanent:** open `/analytics/locations`, paste the new
   entries into `location_seed.json` and commit. Never type IDs by hand.
 
-The backend serves a usage dashboard at **`/dashboard`** (JSON at
+The backend serves an owner-only usage dashboard at **`/dashboard`** (JSON at
 `/analytics/summary`): RapidAPI calls per day and per endpoint, requests left on the
 RapidAPI plan (from RapidAPI's own response headers), calls per trip, cache hits and
 misses, and Gemini calls, failures and tokens per model.
@@ -80,7 +80,7 @@ misses, and Gemini calls, failures and tokens per model.
 | Setting | Effect |
 |---|---|
 | `DATABASE_URL` | Optional Postgres URL (e.g. a free Neon or Render database). Keeps usage history and learned places across restarts. Without it a local SQLite file is used, which Render's free plan wipes on restart, sleep or redeploy. |
-| `ANALYTICS_TOKEN` | Optional. When set, the dashboard and analytics endpoints need `?token=<value>`. |
+| `ADMIN_PASSWORD` | Required to open `/dashboard`, `/analytics/*` and `/debug/*`. The browser asks for a user name (anything) and this password. If it isn't set, those pages stay closed. |
 | `USAGE_DB_PATH` | SQLite file path when no `DATABASE_URL` (default `./data/tripcraft_usage.db`). |
 
 ## Known rough edges (be upfront about these in interviews - it shows maturity)
