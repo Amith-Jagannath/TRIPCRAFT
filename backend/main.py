@@ -54,6 +54,14 @@ def debug_rapidapi(probe: bool = False):
     return booking_com.rapidapi_diagnostics(probe=probe)
 
 
+@app.get("/debug/llm")
+def debug_llm(probe: bool = False):
+    """Shows which LLM models the server will try (key masked).
+    Add ?probe=true to send one tiny prompt (uses one Gemini request)."""
+    from backend.agents import llm
+    return llm.gemini_diagnostics(probe=probe)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
