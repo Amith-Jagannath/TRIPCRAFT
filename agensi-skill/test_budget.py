@@ -1,0 +1,56 @@
+import os
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tripcraft", "scripts"))
+from budget import plan
+
+BASE = {
+    "budget": 60000, "currency": "INR", "start_date": "2027-02-10", "end_date": "2027-02-13",
+    "flights": [{"name": "B", "price_total": 16000}, {"name": "A", "price_total": 14000}],
+    "hotels": [{"name": "Lux", "price_per_night": 9000, "rating": 9.5},
+               {"name": "Mid", "price_per_night": 7000, "rating": 8.6},
+               {"name": "Low", "price_per_night": 3000, "rating": 7.0}],
+    "daily_costs": [2500, 3000, 3000, 1500],
+}
+
+
+class BudgetTest(unittest.TestCase):
+    def run_plan(self, **changes):
+        return plan({**BASE, **changes})
+
+    def test_picks_cheapest_flight_and_best_affordable_hotel(self):
+        r = self.run_plan()
+        self.assertEqual((r["flight"]["name"], r["hotel"]["name"]), ("A", "Mid"))
+        self.assertEqual(r["costs"]["total"], 14000 + 21000 + 10000 + 6000)
+        self.assertEqual((r["status"], r["left"]), ("within_budget", 9000))
+
+    def test_replans_to_cheaper_hotel(self):
+        r = self.run_plan(daily_costs=[6000] * 4)
+        self.assertEqual((r["hotel"]["name"], r["status"]), ("Low", "within_budget"))
+        self.assertEqual(r["daily_cost_scale"], 1)
+
+    def test_trims_daily_costs_to_exact_budget(self):
+        r = self.run_plan(daily_costs=[10000] * 4)
+        self.assertEqual((r["status"], r["costs"]["total"]), ("within_budget", 60000))
+        self.assertAlmostEqual(r["daily_cost_scale"], 0.775)
+
+    def test_reports_over_budget(self):
+        r = self.run_plan(budget=20000)
+        self.assertEqual((r["status"], r["over_by"]), ("over_budget", 10000))
+
+    def test_missing_and_day_trip(self):
+        self.assertEqual(self.run_plan(flights=[], hotels=[])["missing"], ["flights", "hotel"])
+        r = self.run_plan(end_date="2027-02-10", daily_costs=[100])
+        self.assertEqual((r["hotel"], r["missing"]), (None, []))
+
+    def test_rejects_bad_input(self):
+        for bad in ({"budget": 0}, {"budget": "5"}, {"budget": float("nan")}, {"end_date": "2027-02-01"},
+                    {"start_date": "x"}, {"daily_costs": [1]}, {"flights": [{"name": "A"}]}):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                self.run_plan(**bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
