@@ -58,12 +58,11 @@ Prices come from live searches, and a script does the sums the same way every ti
 
 Uses Python 3.8+ for the budget check. No packages or API keys needed.
 
-## Agensi tools (6)
+## Agensi tools (5)
 
 - `jinko:flights.search`
 - `serpapi.google-flights`
 - `jinko:hotels.search`
-- `accuweather:search_locations`
 - `accuweather:get_weather`
 - `agensi:google.serp.maps`
 

@@ -9,9 +9,9 @@ from budget import plan
 BASE = {
     "budget": 60000, "currency": "INR", "start_date": "2027-02-10", "end_date": "2027-02-13",
     "flights": [{"name": "B", "price_total": 16000}, {"name": "A", "price_total": 14000}],
-    "hotels": [{"name": "Lux", "price_per_night": 9000, "rating": 9.5},
-               {"name": "Mid", "price_per_night": 7000, "rating": 8.6},
-               {"name": "Low", "price_per_night": 3000, "rating": 7.0}],
+    "hotels": [{"name": "Lux", "price_total": 27000, "rating": 9.5},
+               {"name": "Mid", "price_total": 21000, "rating": 8.6},
+               {"name": "Low", "price_total": 9000, "rating": 7.0}],
     "daily_costs": [2500, 3000, 3000, 1500],
 }
 
@@ -39,6 +39,14 @@ class BudgetTest(unittest.TestCase):
     def test_reports_over_budget(self):
         r = self.run_plan(budget=20000)
         self.assertEqual((r["status"], r["over_by"]), ("over_budget", 10000))
+
+    def test_live_result_over_budget(self):
+        # Prices from the live Bengaluru-Goa test: every hotel was above the limit.
+        r = self.run_plan(budget=30000, flights=[{"name": "IndiGo", "price_total": 7890.89}],
+                          hotels=[{"name": "Heritage", "price_total": 41265.38, "rating": 9.2},
+                                  {"name": "Holiday Inn", "price_total": 51476.45, "rating": 8.9}],
+                          daily_costs=[1500, 2000, 2000, 1000])
+        self.assertEqual((r["hotel"]["name"], r["status"], r["over_by"]), ("Heritage", "over_budget", 25406.27))
 
     def test_missing_and_day_trip(self):
         self.assertEqual(self.run_plan(flights=[], hotels=[])["missing"], ["flights", "hotel"])

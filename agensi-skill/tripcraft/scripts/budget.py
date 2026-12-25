@@ -2,6 +2,7 @@
 """Pick a flight and hotel and fit a trip into its budget.
 
 Usage: python3 budget.py trip.json   (or pipe the JSON on stdin)
+Flight and hotel prices are totals for the whole group and trip, taxes included.
 Standard library only. Reads one JSON document, prints one JSON result.
 """
 import json
@@ -38,13 +39,13 @@ def options(trip, key, price_key):
 
 
 def pick_hotel(hotels, nights, cap):
-    """Best-rated hotel whose stay fits the cap, otherwise the cheapest."""
+    """Best-rated hotel whose whole stay fits the cap, otherwise the cheapest."""
     if not hotels or not nights:
         return None
-    fits = [h for h in hotels if h["price_per_night"] * nights <= cap]
+    fits = [h for h in hotels if h["price_total"] <= cap]
     if fits:
-        return max(fits, key=lambda h: (h.get("rating") or 0, -h["price_per_night"]))
-    return min(hotels, key=lambda h: h["price_per_night"])
+        return max(fits, key=lambda h: (h.get("rating") or 0, -h["price_total"]))
+    return min(hotels, key=lambda h: h["price_total"])
 
 
 def plan(trip):
@@ -63,7 +64,7 @@ def plan(trip):
         raise ValueError("end_date is before start_date")
 
     flights = options(trip, "flights", "price_total")
-    hotels = options(trip, "hotels", "price_per_night")
+    hotels = options(trip, "hotels", "price_total")
     daily = trip.get("daily_costs")
     if not isinstance(daily, list) or len(daily) != nights + 1:
         raise ValueError(f"daily_costs must have {nights + 1} numbers, one per date")
@@ -86,7 +87,7 @@ def plan(trip):
     for attempt in range(MAX_REPLANS + 1):
         cap = budget * HOTEL_SHARE * CAP_STEP ** attempt
         hotel = pick_hotel(hotels, nights, cap)
-        hotel_cost = hotel["price_per_night"] * nights if hotel else 0.0
+        hotel_cost = hotel["price_total"] if hotel else 0.0
         over = total_for(hotel_cost, daily) - budget
         label = "Replan %d" % attempt if attempt else "First plan"
         trace.append(f"{label}: hotel limit {cap:.2f}, picked "
