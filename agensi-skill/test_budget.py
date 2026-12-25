@@ -49,13 +49,41 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual((r["hotel"]["name"], r["status"], r["over_by"]), ("Heritage", "over_budget", 25406.27))
 
     def test_missing_and_day_trip(self):
-        self.assertEqual(self.run_plan(flights=[], hotels=[])["missing"], ["flights", "hotel"])
+        r = self.run_plan(flights=[], hotels=[])
+        self.assertEqual((r["missing"], r["status"]), (["flights", "hotel"], "incomplete"))
         r = self.run_plan(end_date="2027-02-10", daily_costs=[100])
         self.assertEqual((r["hotel"], r["missing"]), (None, []))
 
+    def test_road_trip_with_friends(self):
+        r = self.run_plan(flights=[], hotels=[], not_needed=["flights", "hotel"],
+                          other_costs=[{"name": "Fuel", "amount": 4000}])
+        self.assertEqual((r["status"], r["missing"], r["costs"]["total"]), ("within_budget", [], 20000))
+
+    def test_first_flight_wins_price_tie(self):
+        r = self.run_plan(flights=[{"name": "Day", "price_total": 9000}, {"name": "Night", "price_total": 9000}])
+        self.assertEqual(r["flight"]["name"], "Day")
+
+    def test_live_goa_trip_fits(self):
+        # Real prices from the live Bengaluru-Goa test, with sample daily costs.
+        r = self.run_plan(budget=30000, start_date="2027-01-05", end_date="2027-01-08",
+                          flights=[{"name": "6E 6168 / 6E 633", "price_total": 7868.01}],
+                          hotels=[{"name": "Morjim Sunset Hotel", "price_total": 9793.71, "rating": 9.4},
+                                  {"name": "Passions de Goa", "price_total": 11770.85, "rating": 8.6},
+                                  {"name": "NAMAKA", "price_total": 10673.06, "rating": 8}],
+                          daily_costs=[1000, 2500, 2500, 1000])
+        self.assertEqual((r["hotel"]["name"], r["status"], r["left"]), ("Morjim Sunset Hotel", "within_budget", 2338.28))
+
+    def test_live_singapore_family_over_budget(self):
+        r = self.run_plan(budget=200000, start_date="2027-02-10", end_date="2027-02-14",
+                          flights=[{"name": "6E 1247 / 6E 1458", "price_total": 102467.14}],
+                          hotels=[{"name": "Holiday Inn Express Katong", "price_total": 91299.17, "rating": 8.4}],
+                          daily_costs=[2000, 8000, 8000, 8000, 4000])
+        self.assertEqual((r["status"], r["over_by"], r["daily_cost_scale"]), ("over_budget", 28766.31, 0.5))
+
     def test_rejects_bad_input(self):
         for bad in ({"budget": 0}, {"budget": "5"}, {"budget": float("nan")}, {"end_date": "2027-02-01"},
-                    {"start_date": "x"}, {"daily_costs": [1]}, {"flights": [{"name": "A"}]}):
+                    {"start_date": "x"}, {"daily_costs": [1]}, {"flights": [{"name": "A"}]},
+                    {"not_needed": ["food"]}, {"other_costs": [{"name": "Visa"}]}):
             with self.subTest(bad), self.assertRaises(ValueError):
                 self.run_plan(**bad)
 

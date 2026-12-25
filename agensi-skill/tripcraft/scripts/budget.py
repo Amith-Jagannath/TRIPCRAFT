@@ -70,10 +70,20 @@ def plan(trip):
         raise ValueError(f"daily_costs must have {nights + 1} numbers, one per date")
     daily = [number(c, f"daily_costs[{i}]") for i, c in enumerate(daily)]
 
+    other = options(trip, "other_costs", "amount")
+    other_cost = sum(o["amount"] for o in other)
+    not_needed = trip.get("not_needed", [])
+    if not isinstance(not_needed, list) or any(n not in ("flights", "hotel") for n in not_needed):
+        raise ValueError('not_needed can only list "flights" and "hotel"')
+    if "flights" in not_needed:
+        flights = []
+    if "hotel" in not_needed:
+        hotels = []
+
     missing = []
-    if not flights:
+    if not flights and "flights" not in not_needed:
         missing.append("flights")
-    if nights and not hotels:
+    if nights and not hotels and "hotel" not in not_needed:
         missing.append("hotel")
 
     flight = min(flights, key=lambda f: f["price_total"]) if flights else None
@@ -82,7 +92,7 @@ def plan(trip):
     trace = []
 
     def total_for(hotel_cost, costs):
-        return flight_cost + hotel_cost + sum(costs) + buffer
+        return flight_cost + hotel_cost + sum(costs) + other_cost + buffer
 
     for attempt in range(MAX_REPLANS + 1):
         cap = budget * HOTEL_SHARE * CAP_STEP ** attempt
@@ -104,8 +114,12 @@ def plan(trip):
         trace.append(f"Trimmed daily costs to {scale:.0%}: "
                      + (f"still over by {over:.2f}" if over > 0.005 else "within budget"))
 
+    if over > 0.005:
+        status = "over_budget"
+    else:
+        status = "incomplete" if missing else "within_budget"
     return {
-        "status": "over_budget" if over > 0.005 else "within_budget",
+        "status": status,
         "currency": trip.get("currency"),
         "nights": nights,
         "flight": flight,
@@ -114,6 +128,7 @@ def plan(trip):
             "flights": round(flight_cost, 2),
             "hotel": round(hotel_cost, 2),
             "daily": round(sum(daily), 2),
+            "other": round(other_cost, 2),
             "buffer": round(buffer, 2),
             "total": round(total_for(hotel_cost, daily), 2),
         },

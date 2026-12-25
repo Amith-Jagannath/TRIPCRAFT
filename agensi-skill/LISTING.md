@@ -12,7 +12,7 @@ Plans a full trip inside your budget, with live flight and hotel options, a weat
 
 ## What it does
 
-- Finds live flight and hotel options for your dates
+- Finds live flight and hotel options for your dates, for one person or a family
 - Builds a day-by-day itinerary around your interests and the weather
 - Adds up every cost and keeps 10% of your budget as a buffer
 - Switches to a cheaper hotel or trims daily costs when the plan goes over budget
@@ -52,7 +52,8 @@ Prices come from live searches, and a script does the sums the same way every ti
 
 - It plans trips but doesn't book them.
 - Prices can change until you book.
-- Forecasts are only available close to the travel dates.
+- Forecasts are only available for about the next two weeks.
+- It plans one destination at a time, for up to 9 travelers per flight search.
 
 ## Compatibility note
 

@@ -2,7 +2,7 @@
 name: tripcraft-budget-trip-planner
 description: Plans a complete trip within a budget. Searches flight and hotel options, checks the weather, writes a day-by-day itinerary, and replans when the total goes over budget. Use when the user wants to plan a trip, vacation or weekend away, compare flight and hotel options for given dates, or fit a trip into a fixed budget.
 summary: Plans a full trip inside your budget, with live flight and hotel options, a weather-aware daily itinerary and a checked cost breakdown.
-version: 1.0.1
+version: 1.1.0
 tags: [travel, trip planning, itinerary, budget, flights, hotels]
 use_cases: [Plan a weekend away, Fit a trip into a fixed budget, Compare flights and hotels for set dates]
 ---
@@ -23,6 +23,21 @@ Ask for all missing required details in one message. Don't guess dates or budget
 Check that the end date is not before the start date and that the start date is
 not in the past.
 
+Adjust for these cases:
+
+| Case | What to do |
+|---|---|
+| Unclear place | If the name fits several cities, ask which one |
+| Region, such as Goa or Bali | Ask which area they prefer, or suggest one that suits their interests |
+| Flexible dates | Agree on one set of dates before searching |
+| Driving, train, or already there | Skip flights and ask for the transport cost |
+| Staying with friends, or day trip | Skip the hotel search |
+| One-way trip | Search one-way and say the return isn't included |
+| Several destinations | Plan one at a time, each with its own share of the budget |
+| More than 9 travelers | Say flight search allows 9 seats at most, and suggest splitting the group |
+| Children | Use their ages at the time of travel |
+| Trip abroad | Remind the user to check passport and visa rules with official sources. Don't state the rules yourself |
+
 ## 2. Gather live data
 
 This skill uses these Agensi tools:
@@ -35,35 +50,57 @@ This skill uses these Agensi tools:
 | Weather | `accuweather:get_weather` | Daily forecast for a city |
 | Places | `agensi:google.serp.maps` | Attractions and restaurants with ratings |
 
-A full plan normally makes 4 to 7 tool uses: one flight search, one or two hotel
-searches, one weather lookup, and one to three place searches. A backup flight search
+A full plan normally makes 4 to 9 tool uses: one flight search, one to four hotel
+pages, one weather lookup, and one to three place searches. A backup flight search
 adds one more. Tell the user this and get their go-ahead before the first use.
 
 1. **Flights.** Call `jinko:flights.search` with `origin` and `destination` as
    3-letter airport or city codes (Bengaluru is `BLR`), `departure_date`,
    `return_date`, `adults`, `children`, `infants`, `currency`, `multi_fare` false and
-   `limit` 10. If a city has more than one airport, also send `nearby_airports` true.
+   `limit` 20. For a one-way trip, leave out `return_date`.
+   If a city has more than one airport, also send `nearby_airports` true.
    Use the cheapest entry in each offer's `fares`. Read the price from
    `total_price.display`, which covers all passengers. Don't use `total_price.value`:
    it is in the smallest unit, such as paise or cents. Keep airline, flight times,
    stops and checked baggage. A search with no matches is still charged, so check the
    codes and dates first.
-   If it fails or finds nothing, call `serpapi.google-flights` once with
-   `departure_id`, `arrival_id`, `outbound_date`, `return_date`, `type` "1" and
-   `currency`. It has no traveler setting, so treat its price as one adult's fare,
-   multiply by the number of travelers, and label the total "estimate".
-2. **Hotels.** Call `jinko:hotels.search` with `city_name`, `country_code`, `checkin`,
-   `checkout`, `currency`, `max_results` 25 and `occupancies` (one entry per room, with
-   `adults` and `children_ages`). Send `guest_nationality` as a 2-letter code; ask if
-   you don't know it, because it defaults to US and can change the price. Set
-   `max_budget_per_night` to 40% of the budget divided by nights and rooms. Without
-   it, the results are mostly luxury hotels.
-   If no hotels come back and `has_more` is true, send `next_handle` alone to continue.
-   If there are still none, search once more without `max_budget_per_night` and with
-   `sort_by` "lowest".
-   For each hotel use its cheapest entry in `offers`. `total_amount` is the price for
-   the whole stay, not one night. Add every entry in `taxes_breakdown` where `included`
-   is false. If the answer is long, read the `$.hotels` list in parts.
+   Compare local departure and arrival dates and times. The cheapest flight can leave
+   or land in the middle of the night, so choose up to five offers with reasonable
+   times and list the best times first. Mention a cheaper night flight as an option.
+   If the search fails or finds nothing, call `serpapi.google-flights` once with
+   `engine` "google_flights", `departure_id`, `arrival_id`, `outbound_date`,
+   `return_date`, `type` "1" (or "2" for one-way) and `currency`. Read `best_flights`
+   and `other_flights`. For a round trip, `price` covers both directions but only the
+   outbound flight is shown, so say the return time still has to be chosen. It has no
+   traveler setting: treat the price as one adult's fare, multiply by the number of
+   travelers, and label the total "estimate".
+2. **Hotels.** Set check-in and check-out from the chosen flight. If it lands after
+   midnight, the user needs a room from the night before; if it leaves just after
+   midnight, they may not need the last night.
+   Call `jinko:hotels.search` with `city_name`, `country_code`, `checkin`, `checkout`,
+   `currency`, `max_results` 10 and `occupancies` (one entry per room, with `adults`
+   and `children_ages`). Every room needs at least one adult. Send
+   `guest_nationality` as a 2-letter code; ask if you don't know it, because it
+   defaults to US and can change the price. Set `max_budget_per_night` to 40% of the
+   budget divided by nights and rooms. Without it, the results are mostly luxury
+   hotels.
+   Results come in pages, often with only a few hotels each. While `has_more` is true
+   and you have fewer than five suitable hotels, send `next_handle` alone to get the
+   next page. Stop after three pages. `result` "timed_out" means the search isn't
+   finished, not that there are no hotels.
+   If nothing fits, `warnings` usually gives the cheapest price available. Tell the
+   user that price and ask whether to raise the hotel limit, then search once more
+   with the new `max_budget_per_night`.
+   Check each hotel before using it:
+   - Location: a region search can return towns far away or in another state. Compare
+     `city` and `address` with where the user wants to stay.
+   - Quality: prefer a `rating` of 7 or more from at least 20 reviews. The scale is
+     0 to 10. Point out a high rating that comes from few reviews.
+   - Price: use the cheapest entry in `offers`. `total_amount` covers all rooms and
+     the whole stay, not one night. Add every `taxes_breakdown` amount where
+     `included` is false.
+   - Terms: note whether breakfast is included and whether it's refundable.
+   If the answer is long, read the `$.hotels` list in parts.
 3. **Weather.** If the trip starts within 14 days, call `accuweather:get_weather` with
    `city` set to a real city or town, not a region: for Goa, send "Panaji". Check that
    the returned location is in the right country. Use `forecast.daily`, matching each
@@ -78,6 +115,8 @@ adds one more. Tell the user this and get their go-ahead before the first use.
 
 Rules:
 
+- If a search is still running, check it again. Don't start a second one.
+- If the balance runs out, stop, show what you have, and say which searches are missing.
 - Put every price in the budget currency. If you convert, state the rate used.
 - If a tool fails or finds nothing, say so and continue with the rest. Never invent a
   flight, hotel, price or forecast. If the user agrees to an estimate, label it
@@ -93,7 +132,7 @@ Write one entry for every date, including arrival and departure days:
 
 - A short theme and 2 to 4 activities, grouped by area to limit travel time.
 - Indoor options on rainy or very hot days.
-- Light plans around flight times.
+- Light plans around flight times. Plan nothing before arrival or after departure.
 - An estimated daily cost for the whole group covering food, activities and local
   transport, but not flights or hotel.
 
@@ -122,13 +161,18 @@ Input format:
   "end_date": "2027-02-13",
   "flights": [{"name": "Airline A 07:10", "price_total": 14000}],
   "hotels": [{"name": "Hotel A", "price_total": 13500, "rating": 8.6}],
-  "daily_costs": [2500, 3000, 3000, 1500]
+  "daily_costs": [2500, 3000, 3000, 1500],
+  "other_costs": [{"name": "Airport taxis", "amount": 1500}],
+  "not_needed": []
 }
 ```
 
 Both `price_total` values cover the whole group and trip: all passengers for flights,
-and all rooms and nights with taxes for hotels. `daily_costs` needs one number per date. An empty `flights` or `hotels` list is
-allowed when the user doesn't need one, or when a search failed.
+and all rooms and nights with taxes for hotels. `daily_costs` needs one number per date. List flights with the
+best times first, since the first one wins a price tie. Use `other_costs` for things like
+train tickets, fuel, visas or insurance. If the user doesn't need flights or a hotel,
+leave the list empty and add "flights" or "hotel" to `not_needed`. If a search failed,
+leave the list empty and don't add it.
 
 The script picks the cheapest flight and the best-rated hotel within 40% of the
 budget, and keeps 10% of the budget as a buffer. If the total is too high it lowers
@@ -142,6 +186,9 @@ Read the result:
   raise the budget, change the dates, shorten the trip, or change the destination.
 - `missing` lists costs that are not in the total. Tell the user about each one.
 
+- `status: "incomplete"`: the known costs fit, but something in `missing` has no price,
+  so don't say the trip is within budget.
+
 If the user prefers another flight or hotel, pass only that option and run it again.
 
 ## 5. Present the plan for approval
@@ -154,5 +201,5 @@ Show, in this order:
 4. **Budget table**: flights, hotel, daily costs, buffer, total, amount left or over.
 5. **Notes**: replanning steps from `trace`, estimates, and missing data.
 
-Say that prices can change until booked. Then ask the user to approve the plan or
+Say that prices were checked just now and can change until booked. Then ask the user to approve the plan or
 name a change. For a change, redo only the affected steps.
