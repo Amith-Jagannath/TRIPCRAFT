@@ -2,7 +2,7 @@
 name: tripcraft-budget-trip-planner
 description: Plans a complete trip within a budget. Searches flight and hotel options, checks the weather, writes a day-by-day itinerary, and replans when the total goes over budget. Use when the user wants to plan a trip, vacation or weekend away, compare flight and hotel options for given dates, or fit a trip into a fixed budget.
 summary: Plans a full trip inside your budget, with live flight and hotel options, a weather-aware daily itinerary and a checked cost breakdown.
-version: 1.1.0
+version: 1.1.1
 tags: [travel, trip planning, itinerary, budget, flights, hotels]
 use_cases: [Plan a weekend away, Fit a trip into a fixed budget, Compare flights and hotels for set dates]
 ---
@@ -27,6 +27,8 @@ Adjust for these cases:
 
 | Case | What to do |
 |---|---|
+| No currency given | Ask, or suggest the origin country's currency and confirm it |
+| Unclear currency, such as "dollars" or "$" | Ask which one, for example US, Singapore or Australian |
 | Unclear place | If the name fits several cities, ask which one |
 | Region, such as Goa or Bali | Ask which area they prefer, or suggest one that suits their interests |
 | Flexible dates | Agree on one set of dates before searching |
@@ -117,7 +119,11 @@ Rules:
 
 - If a search is still running, check it again. Don't start a second one.
 - If the balance runs out, stop, show what you have, and say which searches are missing.
-- Put every price in the budget currency. If you convert, state the rate used.
+- Use the budget currency everywhere, as its 3-letter code, such as INR, USD or EUR. Check
+  the currency on every price that comes back, including hotel taxes.
+- If a tool refuses the currency, search again in USD and convert the results. State the
+  exchange rate, its source and date, and label converted prices "approximate". If you
+  can't get a current rate, ask the user for one. Never guess it.
 - If a tool fails or finds nothing, say so and continue with the rest. Never invent a
   flight, hotel, price or forecast. If the user agrees to an estimate, label it
   "estimate" in the plan.
@@ -159,8 +165,8 @@ Input format:
   "currency": "INR",
   "start_date": "2027-02-10",
   "end_date": "2027-02-13",
-  "flights": [{"name": "Airline A 07:10", "price_total": 14000}],
-  "hotels": [{"name": "Hotel A", "price_total": 13500, "rating": 8.6}],
+  "flights": [{"name": "Airline A 07:10", "price_total": 14000, "currency": "INR"}],
+  "hotels": [{"name": "Hotel A", "price_total": 13500, "currency": "INR", "rating": 8.6}],
   "daily_costs": [2500, 3000, 3000, 1500],
   "other_costs": [{"name": "Airport taxis", "amount": 1500}],
   "not_needed": []
@@ -168,8 +174,9 @@ Input format:
 ```
 
 Both `price_total` values cover the whole group and trip: all passengers for flights,
-and all rooms and nights with taxes for hotels. `daily_costs` needs one number per date. List flights with the
-best times first, since the first one wins a price tie. Use `other_costs` for things like
+and all rooms and nights with taxes for hotels. `daily_costs` needs one number per date. Include
+each price's `currency`: the script stops if one doesn't match the budget, so convert it
+first. List flights with the best times first, since the first one wins a price tie. Use `other_costs` for things like
 train tickets, fuel, visas or insurance. If the user doesn't need flights or a hotel,
 leave the list empty and add "flights" or "hotel" to `not_needed`. If a search failed,
 leave the list empty and don't add it.

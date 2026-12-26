@@ -33,6 +33,9 @@ def options(trip, key, price_key):
         if not isinstance(item, dict):
             raise ValueError(f"{key}[{i}] must be an object")
         number(item.get(price_key), f"{key}[{i}].{price_key}")
+        have, want = item.get("currency"), trip.get("currency")
+        if have and str(have).upper() != str(want or "").upper():
+            raise ValueError(f"{key}[{i}] is in {have} but the budget is in {want}: convert it first")
         if item.get("rating") is not None:
             number(item["rating"], f"{key}[{i}].rating")
     return items

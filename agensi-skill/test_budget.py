@@ -80,6 +80,16 @@ class BudgetTest(unittest.TestCase):
                           daily_costs=[2000, 8000, 8000, 8000, 4000])
         self.assertEqual((r["status"], r["over_by"], r["daily_cost_scale"]), ("over_budget", 28766.31, 0.5))
 
+    def test_currencies(self):
+        for code in ("USD", "EUR", "JPY"):
+            r = self.run_plan(currency=code, flights=[{"name": "A", "price_total": 100, "currency": code.lower()}])
+            self.assertEqual((r["currency"], r["status"]), (code, "within_budget"))
+        for key, item in (("flights", {"name": "A", "price_total": 100, "currency": "USD"}),
+                          ("hotels", {"name": "H", "price_total": 100, "currency": "USD"}),
+                          ("other_costs", {"name": "Visa", "amount": 30, "currency": "USD"})):
+            with self.subTest(key), self.assertRaisesRegex(ValueError, "convert it first"):
+                self.run_plan(**{key: [item]})
+
     def test_rejects_bad_input(self):
         for bad in ({"budget": 0}, {"budget": "5"}, {"budget": float("nan")}, {"end_date": "2027-02-01"},
                     {"start_date": "x"}, {"daily_costs": [1]}, {"flights": [{"name": "A"}]},
