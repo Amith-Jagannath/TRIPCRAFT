@@ -90,10 +90,19 @@ class BudgetTest(unittest.TestCase):
             with self.subTest(key), self.assertRaisesRegex(ValueError, "convert it first"):
                 self.run_plan(**{key: [item]})
 
+    def test_nearby_airport_counts_transfers(self):
+        usual = {"name": "Usual", "price_total": 9000, "transfer_cost": 1000}
+        r = self.run_plan(flights=[usual, {"name": "Nearby", "price_total": 7000, "transfer_cost": 4000}])
+        self.assertEqual((r["flight"]["name"], r["costs"]["transfers"]), ("Usual", 1000))
+        r = self.run_plan(flights=[usual, {"name": "Nearby", "price_total": 7000, "transfer_cost": 1500}])
+        self.assertEqual(r["flight"]["name"], "Nearby")
+        self.assertEqual(r["costs"]["total"], 7000 + 1500 + 21000 + 10000 + 6000)
+
     def test_rejects_bad_input(self):
         for bad in ({"budget": 0}, {"budget": "5"}, {"budget": float("nan")}, {"end_date": "2027-02-01"},
                     {"start_date": "x"}, {"daily_costs": [1]}, {"flights": [{"name": "A"}]},
-                    {"not_needed": ["food"]}, {"other_costs": [{"name": "Visa"}]}):
+                    {"not_needed": ["food"]}, {"other_costs": [{"name": "Visa"}]},
+                    {"flights": [{"name": "A", "price_total": 1, "transfer_cost": -5}]}):
             with self.subTest(bad), self.assertRaises(ValueError):
                 self.run_plan(**bad)
 

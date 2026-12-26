@@ -13,6 +13,7 @@ Plans a full trip inside your budget, with live flight and hotel options, a weat
 ## What it does
 
 - Finds live flight and hotel options for your dates, for one person or a family
+- Compares nearby airports, counting the cost of getting there
 - Builds a day-by-day itinerary around your interests and the weather
 - Adds up every cost and keeps 10% of your budget as a buffer
 - Switches to a cheaper hotel or trims daily costs when the plan goes over budget

@@ -67,6 +67,8 @@ def plan(trip):
         raise ValueError("end_date is before start_date")
 
     flights = options(trip, "flights", "price_total")
+    for i, f in enumerate(flights):
+        number(f.get("transfer_cost", 0), f"flights[{i}].transfer_cost")
     hotels = options(trip, "hotels", "price_total")
     daily = trip.get("daily_costs")
     if not isinstance(daily, list) or len(daily) != nights + 1:
@@ -89,13 +91,14 @@ def plan(trip):
     if nights and not hotels and "hotel" not in not_needed:
         missing.append("hotel")
 
-    flight = min(flights, key=lambda f: f["price_total"]) if flights else None
+    flight = min(flights, key=lambda f: f["price_total"] + f.get("transfer_cost", 0)) if flights else None
+    transfer_cost = flight.get("transfer_cost", 0) if flight else 0.0
     flight_cost = flight["price_total"] if flight else 0.0
     buffer = budget * BUFFER_SHARE
     trace = []
 
     def total_for(hotel_cost, costs):
-        return flight_cost + hotel_cost + sum(costs) + other_cost + buffer
+        return flight_cost + transfer_cost + hotel_cost + sum(costs) + other_cost + buffer
 
     for attempt in range(MAX_REPLANS + 1):
         cap = budget * HOTEL_SHARE * CAP_STEP ** attempt
@@ -129,6 +132,7 @@ def plan(trip):
         "hotel": hotel,
         "costs": {
             "flights": round(flight_cost, 2),
+            "transfers": round(transfer_cost, 2),
             "hotel": round(hotel_cost, 2),
             "daily": round(sum(daily), 2),
             "other": round(other_cost, 2),

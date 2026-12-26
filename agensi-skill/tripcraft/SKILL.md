@@ -2,7 +2,7 @@
 name: tripcraft-budget-trip-planner
 description: Plans a complete trip within a budget. Searches flight and hotel options, checks the weather, writes a day-by-day itinerary, and replans when the total goes over budget. Use when the user wants to plan a trip, vacation or weekend away, compare flight and hotel options for given dates, or fit a trip into a fixed budget.
 summary: Plans a full trip inside your budget, with live flight and hotel options, a weather-aware daily itinerary and a checked cost breakdown.
-version: 1.1.1
+version: 1.2.0
 tags: [travel, trip planning, itinerary, budget, flights, hotels]
 use_cases: [Plan a weekend away, Fit a trip into a fixed budget, Compare flights and hotels for set dates]
 ---
@@ -30,6 +30,7 @@ Adjust for these cases:
 | No currency given | Ask, or suggest the origin country's currency and confirm it |
 | Unclear currency, such as "dollars" or "$" | Ask which one, for example US, Singapore or Australian |
 | Unclear place | If the name fits several cities, ask which one |
+| Town without an airport | Suggest the nearest airport and confirm it before searching |
 | Region, such as Goa or Bali | Ask which area they prefer, or suggest one that suits their interests |
 | Flexible dates | Agree on one set of dates before searching |
 | Driving, train, or already there | Skip flights and ask for the transport cost |
@@ -60,7 +61,8 @@ adds one more. Tell the user this and get their go-ahead before the first use.
    3-letter airport or city codes (Bengaluru is `BLR`), `departure_date`,
    `return_date`, `adults`, `children`, `infants`, `currency`, `multi_fare` false and
    `limit` 20. For a one-way trip, leave out `return_date`.
-   If a city has more than one airport, also send `nearby_airports` true.
+   Send `nearby_airports` true, unless the user wants one specific airport. The same
+   search then also covers other airports around both cities.
    Use the cheapest entry in each offer's `fares`. Read the price from
    `total_price.display`, which covers all passengers. Don't use `total_price.value`:
    it is in the smallest unit, such as paise or cents. Keep airline, flight times,
@@ -69,6 +71,12 @@ adds one more. Tell the user this and get their go-ahead before the first use.
    Compare local departure and arrival dates and times. The cheapest flight can leave
    or land in the middle of the night, so choose up to five offers with reasonable
    times and list the best times first. Mention a cheaper night flight as an option.
+   Compare airports by the whole cost of getting there. Read the actual airports from
+   each flight's `segments`. For each airport, estimate the group's transport to and
+   from it, at both ends of the trip, and label it "estimate". Keep the best offer for
+   the usual airports, plus the best one for any nearby airport. Suggest a nearby
+   airport only if it's cheaper after transport, and state the saving and the extra
+   travel time. If only the usual airports come back, say no nearby option was found.
    If the search fails or finds nothing, call `serpapi.google-flights` once with
    `engine` "google_flights", `departure_id`, `arrival_id`, `outbound_date`,
    `return_date`, `type` "1" (or "2" for one-way) and `currency`. Read `best_flights`
@@ -165,10 +173,10 @@ Input format:
   "currency": "INR",
   "start_date": "2027-02-10",
   "end_date": "2027-02-13",
-  "flights": [{"name": "Airline A 07:10", "price_total": 14000, "currency": "INR"}],
+  "flights": [{"name": "Airline A 07:10", "price_total": 14000, "transfer_cost": 1500, "currency": "INR"}],
   "hotels": [{"name": "Hotel A", "price_total": 13500, "currency": "INR", "rating": 8.6}],
   "daily_costs": [2500, 3000, 3000, 1500],
-  "other_costs": [{"name": "Airport taxis", "amount": 1500}],
+  "other_costs": [{"name": "Travel insurance", "amount": 800}],
   "not_needed": []
 }
 ```
@@ -176,12 +184,15 @@ Input format:
 Both `price_total` values cover the whole group and trip: all passengers for flights,
 and all rooms and nights with taxes for hotels. `daily_costs` needs one number per date. Include
 each price's `currency`: the script stops if one doesn't match the budget, so convert it
-first. List flights with the best times first, since the first one wins a price tie. Use `other_costs` for things like
+first. List flights with the best times first, since the first one wins a price tie. `transfer_cost`
+is the group's total airport transport for that flight, in the budget currency. The
+script picks the flight with the lowest price plus transfers, so don't count that
+transport again in `daily_costs` or `other_costs`. Use `other_costs` for things like
 train tickets, fuel, visas or insurance. If the user doesn't need flights or a hotel,
 leave the list empty and add "flights" or "hotel" to `not_needed`. If a search failed,
 leave the list empty and don't add it.
 
-The script picks the cheapest flight and the best-rated hotel within 40% of the
+The script picks the cheapest flight, transfers included, and the best-rated hotel within 40% of the
 budget, and keeps 10% of the budget as a buffer. If the total is too high it lowers
 the hotel limit up to three times, then trims daily costs by at most half.
 
