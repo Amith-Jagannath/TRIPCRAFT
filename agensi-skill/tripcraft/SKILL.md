@@ -2,7 +2,7 @@
 name: tripcraft-budget-trip-planner
 description: Plans a complete trip within a budget. Searches flight and hotel options, checks the weather, writes a day-by-day itinerary, and replans when the total goes over budget. Use when the user wants to plan a trip, vacation or weekend away, compare flight and hotel options for given dates, or fit a trip into a fixed budget.
 summary: Plans a full trip inside your budget, with live flight and hotel options, a weather-aware daily itinerary and a checked cost breakdown.
-version: 1.3.0
+version: 1.4.0
 tags: [travel, trip planning, itinerary, budget, flights, hotels]
 use_cases: [Plan a weekend away, Fit a trip into a fixed budget, Compare flights and hotels for set dates]
 ---
@@ -32,7 +32,8 @@ Adjust for these cases:
 | Unclear place | If the name fits several cities, ask which one |
 | Town without an airport | Suggest the nearest airport and confirm it before searching |
 | Region, such as Goa or Bali | Ask which area they prefer, or suggest one that suits their interests |
-| Flexible dates | Agree on one set of dates before searching |
+| Two possible dates | Search flights for both, then use the cheaper trip for everything else |
+| Other flexible dates | Agree on one set of dates before searching |
 | Driving, train, or already there | Skip flights and ask for the transport cost |
 | Staying with friends, or day trip | Skip the hotel search |
 | One-way trip | Search one-way and say the return isn't included |
@@ -102,16 +103,20 @@ adds one more. Tell the user this and get their go-ahead before the first use.
    defaults to US and can change the price. Set `max_budget_per_night` to 40% of the
    budget divided by nights and rooms. Without it, the results are mostly luxury
    hotels.
+   Set `city_name` to a town, not a region: for Goa, use the area the user picked, such
+   as "Calangute" or "Panaji". A search for a whole region can return only hotels
+   outside it.
    Results come in pages, often with only a few hotels each. While `has_more` is true
    and you have fewer than five suitable hotels, send `next_handle` alone to get the
    next page. Stop after three pages. `result` "timed_out" means the search isn't
    finished, not that there are no hotels.
-   If nothing fits, `warnings` usually gives the cheapest price available. Tell the
-   user that price and ask whether to raise the hotel limit, then search once more
-   with the new `max_budget_per_night`.
+   If nothing fits, `warnings` usually gives the cheapest price available nearby. It may
+   belong to a hotel in another town, so call it "from about", not a real offer. Tell
+   the user and ask whether to raise the hotel limit or try a cheaper town, then search
+   once more.
    Check each hotel before using it:
    - Location: a region search can return towns far away or in another state. Compare
-     `city` and `address` with where the user wants to stay.
+     `city`, `address` and `distance_km` with where the user wants to stay.
    - Quality: prefer a `rating` of 7 or more from at least 20 reviews. The scale is
      0 to 10. Point out a high rating that comes from few reviews.
    - Price: use the cheapest entry in `offers`. `total_amount` covers all rooms and
@@ -212,10 +217,12 @@ Read the result:
 
 - `status: "within_budget"`: continue. If `daily_cost_scale` is below 1, replace
   activities with cheaper ones until each day matches the new `daily_costs`.
-- `status: "over_budget"`: show the shortfall in `over_by` and offer clear choices:
-  raise the budget, change the dates, shorten the trip, or change the destination.
+- `status: "over_budget"`: say clearly that the trip doesn't fit and show the shortfall
+  in `over_by`. Then offer two or three choices that could really close the gap, with a
+  rough saving for each: fewer nights, other dates, a cheaper town, a hostel bed, a bus
+  or train instead of flying, or a higher budget. Label any price you didn't look up
+  "estimate". Don't present an over-budget plan as finished.
 - `missing` lists costs that are not in the total. Tell the user about each one.
-
 - `status: "incomplete"`: the known costs fit, but something in `missing` has no price,
   so don't say the trip is within budget.
 
