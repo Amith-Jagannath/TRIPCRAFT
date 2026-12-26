@@ -141,7 +141,7 @@ def plan(trip):
         },
         "budget": budget,
         "over_by": round(max(over, 0), 2),
-        "left": round(max(-over, 0), 2),
+        "left": round(max(-over, 0), 2) + 0.0,  # + 0.0 turns -0.0 into 0.0
         "daily_costs": [round(c, 2) for c in daily],
         "daily_cost_scale": round(scale, 4),
         "missing": missing,

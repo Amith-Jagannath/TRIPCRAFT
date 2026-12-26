@@ -98,6 +98,25 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(r["flight"]["name"], "Nearby")
         self.assertEqual(r["costs"]["total"], 7000 + 1500 + 21000 + 10000 + 6000)
 
+    def test_live_miami_trip_in_usd(self):
+        # Real prices from the live New York-Miami test; transfers and daily costs are samples.
+        r = self.run_plan(budget=1200, currency="USD", start_date="2027-01-05", end_date="2027-01-08",
+                          flights=[{"name": "Delta direct", "price_total": 391.55, "transfer_cost": 120, "currency": "USD"}],
+                          hotels=[{"name": "Hotel Belleza", "price_total": 333.75, "rating": 8.8, "currency": "USD"},
+                                  {"name": "Hotel Rendale", "price_total": 307.33, "rating": 8.5, "currency": "USD"},
+                                  {"name": "Hotel Breakwater", "price_total": 421.94, "rating": 8.2, "currency": "USD"}],
+                          daily_costs=[60, 110, 110, 60])
+        self.assertEqual(r["status"], "within_budget")
+        self.assertEqual((r["hotel"]["name"], r["costs"]["total"], str(r["left"])), ("Hotel Rendale", 1200, "0.0"))
+
+    def test_live_rome_family_in_eur(self):
+        # Real prices from the live Paris-Rome test; transfers and daily costs are samples.
+        r = self.run_plan(budget=2500, currency="EUR", start_date="2027-02-10", end_date="2027-02-14",
+                          flights=[{"name": "Transavia / Wizz", "price_total": 486.10, "transfer_cost": 150, "currency": "EUR"}],
+                          hotels=[{"name": "c-hotels Club House", "price_total": 695.57, "rating": 8.8, "currency": "EUR"}],
+                          daily_costs=[120, 200, 200, 200, 100])
+        self.assertEqual((r["status"], r["costs"]["total"], r["daily_cost_scale"]), ("within_budget", 2401.67, 1.0))
+
     def test_rejects_bad_input(self):
         for bad in ({"budget": 0}, {"budget": "5"}, {"budget": float("nan")}, {"end_date": "2027-02-01"},
                     {"start_date": "x"}, {"daily_costs": [1]}, {"flights": [{"name": "A"}]},

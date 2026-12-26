@@ -2,7 +2,7 @@
 name: tripcraft-budget-trip-planner
 description: Plans a complete trip within a budget. Searches flight and hotel options, checks the weather, writes a day-by-day itinerary, and replans when the total goes over budget. Use when the user wants to plan a trip, vacation or weekend away, compare flight and hotel options for given dates, or fit a trip into a fixed budget.
 summary: Plans a full trip inside your budget, with live flight and hotel options, a weather-aware daily itinerary and a checked cost breakdown.
-version: 1.2.0
+version: 1.3.0
 tags: [travel, trip planning, itinerary, budget, flights, hotels]
 use_cases: [Plan a weekend away, Fit a trip into a fixed budget, Compare flights and hotels for set dates]
 ---
@@ -53,7 +53,7 @@ This skill uses these Agensi tools:
 | Weather | `accuweather:get_weather` | Daily forecast for a city |
 | Places | `agensi:google.serp.maps` | Attractions and restaurants with ratings |
 
-A full plan normally makes 4 to 9 tool uses: one flight search, one to four hotel
+A full plan normally makes 4 to 11 tool uses: one to three flight searches, one to four hotel
 pages, one weather lookup, and one to three place searches. A backup flight search
 adds one more. Tell the user this and get their go-ahead before the first use.
 
@@ -61,8 +61,16 @@ adds one more. Tell the user this and get their go-ahead before the first use.
    3-letter airport or city codes (Bengaluru is `BLR`), `departure_date`,
    `return_date`, `adults`, `children`, `infants`, `currency`, `multi_fare` false and
    `limit` 20. For a one-way trip, leave out `return_date`.
-   Send `nearby_airports` true, unless the user wants one specific airport. The same
-   search then also covers other airports around both cities.
+   Set `max_stops` to 0 when the route is likely to have direct flights, otherwise 1.
+   Without it, the cheapest results can all be connections with overnight waits. If a
+   direct search finds nothing, search once more with `max_stops` 1. Leave out
+   connections with an overnight wait or more than 6 hours between flights, unless the
+   user accepts them to save money.
+   A city code such as `NYC` already covers all of that city's airports. To compare
+   another airport within reach, run one more search with its own code and
+   `destination_type` "airport" (or `origin_type` "airport" at the departure end). For
+   Goa, that means `GOX` as well as `GOI`. Do this for one nearby airport at most, and
+   only when it could realistically save money.
    Use the cheapest entry in each offer's `fares`. Read the price from
    `total_price.display`, which covers all passengers. Don't use `total_price.value`:
    it is in the smallest unit, such as paise or cents. Keep airline, flight times,
@@ -76,7 +84,7 @@ adds one more. Tell the user this and get their go-ahead before the first use.
    from it, at both ends of the trip, and label it "estimate". Keep the best offer for
    the usual airports, plus the best one for any nearby airport. Suggest a nearby
    airport only if it's cheaper after transport, and state the saving and the extra
-   travel time. If only the usual airports come back, say no nearby option was found.
+   travel time. If the nearby search finds nothing, say so.
    If the search fails or finds nothing, call `serpapi.google-flights` once with
    `engine` "google_flights", `departure_id`, `arrival_id`, `outbound_date`,
    `return_date`, `type` "1" (or "2" for one-way) and `currency`. Read `best_flights`
@@ -108,9 +116,13 @@ adds one more. Tell the user this and get their go-ahead before the first use.
      0 to 10. Point out a high rating that comes from few reviews.
    - Price: use the cheapest entry in `offers`. `total_amount` covers all rooms and
      the whole stay, not one night. Add every `taxes_breakdown` amount where
-     `included` is false.
+     `included` is false, such as city tax or a resort fee. These can add a third to
+     the price and differ between offers for the same room, so add them before
+     comparing.
    - Terms: note whether breakfast is included and whether it's refundable.
-   If the answer is long, read the `$.hotels` list in parts.
+   Hotel answers are long. Read only `name`, `city`, `address`, `rating` and
+   `review_count` from the `$.hotels` list first, then `offers` for the best three to
+   five hotels.
 3. **Weather.** If the trip starts within 14 days, call `accuweather:get_weather` with
    `city` set to a real city or town, not a region: for Goa, send "Panaji". Check that
    the returned location is in the right country. Use `forecast.daily`, matching each
